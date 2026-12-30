@@ -47,8 +47,10 @@
     mandiFreshOnly: false,
     expandedMandiId: null,
     compareKeys: [],
-    savedKeys: JSON.parse(localStorage.getItem('hfn_saved_places') || '[]'),
-    credits: Number(localStorage.getItem('hfn_credits') ?? 4),
+    savedKeys: [],
+    savedDocs: {}, // districtKey -> Firestore docId
+    credits: 4,
+    user: null,
     lang: 'en',
     lowDataMode: false,
     mode: 'normal', // normal | measure | suggest
@@ -61,21 +63,55 @@
   let dataset = null;
   let mapCtrl = null;
 
-  function persistState() {
+  function syncUrlState() {
     try {
-      localStorage.setItem('hfn_saved_places', JSON.stringify(state.savedKeys));
-      localStorage.setItem('hfn_credits', String(state.credits));
+      const url = new URL(window.location.href);
+      if (state.selectedDistrict) url.searchParams.set('district', state.selectedDistrict.key);
+      else url.searchParams.delete('district');
+      if (state.activeChoropleth) url.searchParams.set('layer', state.activeChoropleth);
+      else url.searchParams.delete('layer');
+      url.searchParams.set('year', String(state.year));
+      window.history.replaceState({}, '', url.toString());
     } catch (_) {}
   }
 
-  function updateCreditsUi() {
-    document.getElementById('creditsText').textContent = `${state.credits} free`;
-    const badge = document.getElementById('savedCountBadge');
-    if (state.savedKeys.length) {
-      badge.textContent = String(state.savedKeys.length);
-      badge.style.display = 'inline-flex';
+  function showStandaloneSignInPrompt(url) {
+    MOD.openModal({
+      title: 'Sign in with Google',
+      icon: 'user-circle',
+      width: 'narrow',
+      bodyHtml: `
+        <p style="font-size:13.5px;color:#4E5D6C;margin:0 0 14px">Pop-up sign-in was blocked or opened inside an embedded preview. Open this app in its own browser tab to sign in with Google.</p>
+        <a href="${UI.esc(url || window.location.href)}" target="_blank" rel="noopener noreferrer" class="btn btn-primary" style="width:100%;text-decoration:none">Open in Browser to Sign In</a>
+      `
+    });
+  }
+
+  function updateAuthUi() {
+    const lbl = document.getElementById('authLabel');
+    const btn = document.getElementById('btnAuth');
+    if (!lbl || !btn) return;
+    if (state.user) {
+      const short = (state.user.displayName || state.user.email || 'Account').split(' ')[0];
+      lbl.textContent = short;
+      btn.title = `Signed in as ${state.user.email || state.user.displayName} (click to manage)`;
     } else {
-      badge.style.display = 'none';
+      lbl.textContent = 'Sign in';
+      btn.title = 'Sign in with Google';
+    }
+  }
+
+  function updateCreditsUi() {
+    const ct = document.getElementById('creditsText');
+    if (ct) ct.textContent = state.user ? `${state.credits} credits` : `${state.credits} free`;
+    const badge = document.getElementById('savedCountBadge');
+    if (badge) {
+      if (state.savedKeys.length) {
+        badge.textContent = String(state.savedKeys.length);
+        badge.style.display = 'inline-flex';
+      } else {
+        badge.style.display = 'none';
+      }
     }
   }
 
@@ -167,6 +203,7 @@
     mapCtrl.restyleDistricts();
     mapCtrl.renderPointLayers();
     refreshLegend();
+    syncUrlState();
   }
 
   function openDistrictDrawer(d, latlng, initialTab = 'overview', expandedMandiId = null) {
@@ -176,10 +213,13 @@
     state.drawerTab = initialTab;
     state.expandedMandiId = expandedMandiId;
 
-    if (isNew && state.credits > 0) {
-      state.credits--;
-      persistState();
-      updateCreditsUi();
+    if (isNew && state.user && window.HFN_CLOUD) {
+      window.HFN_CLOUD.consumeCredit().then(wallet => {
+        if (wallet && typeof wallet.credits === 'number') {
+          state.credits = wallet.credits;
+          updateCreditsUi();
+        }
+      }).catch(() => {});
     }
 
     document.body.classList.add('drawer-open');
@@ -192,6 +232,7 @@
 
     renderCurrentDrawer();
     refreshLegend();
+    syncUrlState();
   }
 
   function closeDrawer() {
@@ -200,6 +241,7 @@
     mapCtrl.setSelectedPin(null);
     mapCtrl.clearRadiusCircle();
     refreshLegend();
+    syncUrlState();
   }
 
   function renderCurrentDrawer() {
@@ -225,18 +267,25 @@
     if (window.lucide) window.lucide.createIcons({ root: document.getElementById('detailDrawer') });
   }
 
-  function toggleSaveDistrict(key) {
-    if (state.savedKeys.includes(key)) {
-      state.savedKeys = state.savedKeys.filter(k => k !== key);
-      UI.showToast('Removed from saved places');
-    } else {
-      state.savedKeys.push(key);
-      UI.showToast('Saved to this device', 'success');
-    }
-    persistState();
-    updateCreditsUi();
-    if (state.selectedDistrict && state.selectedDistrict.key === key) {
-      document.getElementById('btnDrawerSave').classList.toggle('saved', state.savedKeys.includes(key));
+  async function toggleSaveDistrict(key) {
+    if (!window.HFN_CLOUD) return;
+    const d = dataset && dataset.byKey[key];
+    if (!d) return;
+    try {
+      if (state.savedKeys.includes(key)) {
+        const docId = state.savedDocs[key];
+        if (docId) await window.HFN_CLOUD.removeSavedPlace(docId);
+        UI.showToast('Removed from saved places');
+      } else {
+        await window.HFN_CLOUD.savePlace(d);
+        UI.showToast(`Saved ${d.name} to your account`, 'success');
+      }
+    } catch (err) {
+      if (err && err.needsStandalone) {
+        showStandaloneSignInPrompt(err.standaloneUrl);
+      } else {
+        UI.showToast('Please sign in with Google to save places', 'warn');
+      }
     }
   }
 
@@ -362,9 +411,32 @@
         }
       });
     });
+    const handleSignIn = async () => {
+      try {
+        await window.HFN_CLOUD.signIn();
+        UI.showToast('Signed in with Google', 'success');
+      } catch (err) {
+        if (err && err.needsStandalone) showStandaloneSignInPrompt(err.standaloneUrl);
+        else UI.showToast('Sign in cancelled or failed', 'warn');
+      }
+    };
+    const handleSignOut = async () => {
+      await window.HFN_CLOUD.signOut();
+      state.credits = 4;
+      updateCreditsUi();
+      UI.showToast('Signed out');
+    };
+    document.getElementById('btnAuth').addEventListener('click', () => {
+      if (state.user) {
+        MOD.openCreditsModal(state, { onSignIn: handleSignIn, onSignOut: handleSignOut, onStartSuggest: () => setMode('suggest') });
+      } else {
+        handleSignIn();
+      }
+    });
     document.getElementById('btnCredits').addEventListener('click', () => {
       MOD.openCreditsModal(state, {
-        onSetCredits: (n) => { state.credits = n; persistState(); updateCreditsUi(); },
+        onSignIn: handleSignIn,
+        onSignOut: handleSignOut,
         onStartSuggest: () => setMode('suggest')
       });
     });
@@ -603,18 +675,78 @@
           `
         });
         document.getElementById('btnFixCancel').addEventListener('click', () => MOD.closeModal());
-        document.getElementById('btnFixSubmit').addEventListener('click', () => {
-          state.credits++;
-          persistState();
-          updateCreditsUi();
-          MOD.closeModal();
-          UI.showToast('Thank you! Correction saved (+1 credit earned)', 'success');
+        document.getElementById('btnFixSubmit').addEventListener('click', async () => {
+          const btn = document.getElementById('btnFixSubmit');
+          const category = document.getElementById('fixCat').value;
+          const note = document.getElementById('fixNote').value.trim();
+          if (!note) {
+            UI.showToast('Please add a short observation note', 'warn');
+            return;
+          }
+          btn.disabled = true;
+          btn.textContent = 'Submitting…';
+          try {
+            const res = await window.HFN_CLOUD.submitCorrection({
+              districtKey: d ? d.key : '',
+              locationLabel: target,
+              category,
+              note,
+              lat: latlng.lat,
+              lng: latlng.lng
+            });
+            if (res && res.wallet && typeof res.wallet.credits === 'number') {
+              state.credits = res.wallet.credits;
+              updateCreditsUi();
+            }
+            MOD.closeModal();
+            UI.showToast('Thank you! Correction saved (+1 credit earned)', 'success');
+            if (state.selectedDistrict && d && state.selectedDistrict.key === d.key) {
+              renderCurrentDrawer();
+            }
+          } catch (err) {
+            btn.disabled = false;
+            btn.textContent = 'Submit & earn +1 credit';
+            if (err && err.needsStandalone) {
+              showStandaloneSignInPrompt(err.standaloneUrl);
+            } else {
+              UI.showToast('Sign in cancelled or failed — please try again', 'warn');
+            }
+          }
         });
       }
     });
     mapCtrl.init();
 
     wireEvents();
+
+    // Initialize Google Sign-In & real-time synced bookmarks/wallet
+    if (window.HFN_CLOUD) {
+      window.HFN_CLOUD.init({
+        onAuthChange: (user) => {
+          state.user = user;
+          updateAuthUi();
+          updateCreditsUi();
+        },
+        onSavedChange: (items) => {
+          state.savedKeys = items.map(i => i.districtKey);
+          state.savedDocs = {};
+          items.forEach(i => { state.savedDocs[i.districtKey] = i.id; });
+          updateCreditsUi();
+          if (state.selectedDistrict) {
+            const sb = document.getElementById('btnDrawerSave');
+            if (sb) sb.classList.toggle('saved', state.savedKeys.includes(state.selectedDistrict.key));
+          }
+        },
+        onWalletChange: (wallet) => {
+          if (wallet && typeof wallet.credits === 'number') {
+            state.credits = wallet.credits;
+            updateCreditsUi();
+          }
+        }
+      }).catch((err) => {
+        console.warn('Cloud init skipped:', err.message);
+      });
+    }
 
     // Load simplified Survey of India districts & states GeoJSON
     try {
@@ -627,6 +759,24 @@
       dataset = D.buildAgriDataset(districtsGeo);
       mapCtrl.loadData(districtsGeo, statesGeo, dataset);
       refreshLegend();
+
+      // Restore deep-linked URL state (?layer=...&year=...&district=...)
+      const params = new URLSearchParams(window.location.search);
+      const qYear = Number(params.get('year'));
+      if (qYear >= 1997 && qYear <= 2025) {
+        state.year = qYear;
+        syncYearInputs();
+      }
+      const qLayer = params.get('layer');
+      if (qLayer && CHOROPLETH_ORDER.includes(qLayer)) {
+        setLayerEnabled(qLayer, true);
+      }
+      const qDist = params.get('district');
+      if (qDist && dataset.byKey[qDist.toLowerCase()]) {
+        const d = dataset.byKey[qDist.toLowerCase()];
+        mapCtrl.flyToDistrict(d, 8);
+        openDistrictDrawer(d, [d.lat, d.lng], 'overview');
+      }
 
       UI.wireSearch(dataset, {
         onPickDistrict: (d) => {

@@ -62,6 +62,7 @@
 
   <script src="./vendor/leaflet.js"></script>
   <script src="./vendor/lucide.min.js"></script>
+  <script src="./vendor/firebase-client.js"></script>
   <script>
     const map = L.map('bmap', { zoomControl: false }).setView([23.832, 79.442], 14);
     L.control.zoom({ position: 'topright' }).addTo(map);
@@ -71,14 +72,20 @@
 
     const parcelLayer = L.layerGroup().addTo(map);
     let selectedParcel = null;
+    let activeDistrict = 'Damoh';
+    let activeState = 'Madhya Pradesh';
 
-    function toast(msg) {
+    if (window.HFN_CLOUD) {
+      window.HFN_CLOUD.init({}).catch(() => {});
+    }
+
+    function toast(msg, type = 'success') {
       const c = document.getElementById('toastContainer');
       const el = document.createElement('div');
-      el.className = 'toast success';
+      el.className = `toast ${type}`;
       el.textContent = msg;
       c.appendChild(el);
-      setTimeout(() => el.remove(), 2600);
+      setTimeout(() => el.remove(), 3200);
     }
 
     function generateParcels(lat, lng) {
@@ -130,7 +137,7 @@
             <div class="d-stat-card"><div class="d-stat-label">Mapped plots</div><div class="d-stat-value">${currentParcels.length}</div></div>
             <div class="d-stat-card"><div class="d-stat-label">Avg size</div><div class="d-stat-value">${(currentParcels.reduce((a, b) => a + b.ha, 0) / currentParcels.length).toFixed(2)} ha</div></div>
           </div>
-          <p style="font-size:12.5px;color:#64748B;margin:0 0 10px">Tap any coloured polygon on the Sentinel-2 satellite map to inspect plot geometry, claim a farm, or report the standing crop.</p>
+          <p style="font-size:12.5px;color:#64748B;margin:0 0 10px">Tap any coloured polygon on the Sentinel-2 satellite map to inspect plot geometry, confirm the standing crop, and earn +1 report credit.</p>
           <div class="pill-badge safe">Confidence: High (10m Sentinel-2)</div>`;
       } else if (tab === 'sizes') {
         el.innerHTML = `
@@ -151,7 +158,7 @@
         el.innerHTML = `
           <div class="d-stat-card" style="margin-bottom:10px">
             <div style="font-weight:900;font-size:14px">${p.id}</div>
-            <div style="font-size:12px;color:#64748B">Est. area: ${p.ha} ha · Model: ${p.crop}</div>
+            <div style="font-size:12px;color:#64748B">${activeDistrict}, ${activeState} · ${p.ha} ha · Model: ${p.crop}</div>
           </div>
           <div class="field-group" style="margin-bottom:10px">
             <label>Confirm standing crop</label>
@@ -159,21 +166,43 @@
               ${['Wheat', 'Rice', 'Soybean', 'Cotton', 'Sugarcane', 'Chana (Gram)', 'Maize', 'Mustard'].map(c => `<option ${c === p.crop ? 'selected' : ''}>${c}</option>`).join('')}
             </select>
           </div>
-          <button type="button" class="btn btn-primary" style="width:100%" id="btnSavePlotReport">Report my crop (+1 credit)</button>`;
-        el.querySelector('#btnSavePlotReport').addEventListener('click', () => {
+          <button type="button" class="btn btn-primary" style="width:100%" id="btnSavePlotReport">Report my crop (+1 credit)</button>
+          <div id="bAuthFallback" style="margin-top:10px;display:none"></div>`;
+        el.querySelector('#btnSavePlotReport').addEventListener('click', async () => {
+          const btn = el.querySelector('#btnSavePlotReport');
           const c = document.getElementById('repCropSel').value;
-          const prev = Number(localStorage.getItem('hfn_credits') ?? 4);
-          localStorage.setItem('hfn_credits', String(prev + 1));
-          toast(`Reported ${c} for ${p.id} · +1 credit saved!`);
+          btn.disabled = true;
+          btn.textContent = 'Saving…';
+          try {
+            const districtKey = `${activeDistrict}__${activeState}`.toLowerCase();
+            await window.HFN_CLOUD.submitCropReport({
+              parcelId: p.id, district: activeDistrict, state: activeState,
+              districtKey, crop: c, areaHa: p.ha
+            });
+            toast(`Reported ${c} for ${p.id} · +1 credit earned!`);
+          } catch (err) {
+            if (err && err.needsStandalone) {
+              const fb = el.querySelector('#bAuthFallback');
+              fb.style.display = 'block';
+              fb.innerHTML = `<a href="${err.standaloneUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-mint" style="width:100%;text-decoration:none">Open in Browser to Sign In</a>`;
+            } else {
+              toast('Sign in cancelled or failed — please try again', 'warn');
+            }
+          } finally {
+            btn.disabled = false;
+            btn.textContent = 'Report my crop (+1 credit)';
+          }
         });
       }
     }
 
     document.querySelectorAll('[data-btab]').forEach(b => b.addEventListener('click', () => renderTab(b.dataset.btab)));
     document.getElementById('bDistSel').addEventListener('change', (e) => {
-      const [la, ln] = e.target.value.split(',').map(Number);
-      map.setView([la, ln], 14);
-      currentParcels = generateParcels(la, ln);
+      const [la, ln, dn, sn] = e.target.value.split(',');
+      activeDistrict = dn;
+      activeState = sn;
+      map.setView([Number(la), Number(ln)], 14);
+      currentParcels = generateParcels(Number(la), Number(ln));
       selectedParcel = null;
       renderTab('districts');
     });

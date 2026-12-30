@@ -267,26 +267,71 @@
       const jm = body.querySelector('#btnJumpMandis');
       if (jm) jm.addEventListener('click', () => handlers.onTabChange('mandis'));
 
-      // Live Open-Meteo enrichment (non-blocking, graceful fallback; halts retries on 429)
-      if (!state.lowDataMode && !d._liveWeatherFetched && !global._hfnMeteoRateLimited) {
-        d._liveWeatherFetched = true;
-        fetch(`https://api.open-meteo.com/v1/forecast?latitude=${d.lat}&longitude=${d.lng}&current=temperature_2m,relative_humidity_2m,wind_speed_10m`)
-          .then(r => {
-            if (r.status === 429) { global._hfnMeteoRateLimited = true; return null; }
-            return r.ok ? r.json() : null;
-          })
+      // Cached 7-day weather forecast from server /api/weather (prevents browser 429 limits)
+      const forecastHost = document.createElement('div');
+      forecastHost.id = 'drawerForecastBox';
+      forecastHost.style.cssText = 'margin:-4px 0 12px;display:none';
+      const wCard = body.querySelector('#drawerWeatherCard');
+      if (wCard && wCard.parentNode) wCard.parentNode.insertBefore(forecastHost, wCard.nextSibling);
+
+      const commBox = document.createElement('div');
+      commBox.id = 'drawerCommunityBox';
+      commBox.className = 'd-section';
+      commBox.style.display = 'none';
+      body.appendChild(commBox);
+
+      if (!state.lowDataMode) {
+        fetch(`/api/weather?lat=${d.lat}&lng=${d.lng}`)
+          .then(r => r.ok ? r.json() : null)
           .then(j => {
             if (!j || !j.current) return;
-            d.weather.temp = Math.round(j.current.temperature_2m);
-            d.weather.hum = Math.round(j.current.relative_humidity_2m);
-            d.weather.wind = +j.current.wind_speed_10m.toFixed(1);
+            d.weather.temp = j.current.temp;
+            d.weather.hum = j.current.hum;
+            d.weather.wind = j.current.wind;
+            d.weather.cond = j.current.cond || d.weather.cond;
             const card = document.getElementById('drawerWeatherCard');
             if (card && state.selectedDistrict?.key === d.key && state.drawerTab === 'overview') {
               card.querySelector('.d-temp').textContent = `${d.weather.temp}°C`;
+              card.querySelector('.d-wdesc').textContent = d.weather.cond;
               card.querySelector('.d-wmeta').innerHTML = `<div>Humidity ${d.weather.hum}%</div><div>Wind ${d.weather.wind} km/h</div><div style="color:#2A9047;font-weight:800;font-size:10.5px">Live · Open-Meteo</div>`;
+            }
+            const fBox = document.getElementById('drawerForecastBox');
+            if (fBox && Array.isArray(j.daily) && j.daily.length && state.selectedDistrict?.key === d.key && state.drawerTab === 'overview') {
+              fBox.style.display = 'block';
+              fBox.innerHTML = `<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px">
+                ${j.daily.slice(0, 7).map(day => {
+                  const lbl = new Date(day.date + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short' }).slice(0, 2);
+                  return `<div style="text-align:center;padding:5px 2px;border-radius:8px;background:#F7F9F8;border:1px solid #E2E8E5">
+                    <div style="font-size:10px;font-weight:800;color:#64748B">${lbl}</div>
+                    <div style="font-size:11.5px;font-weight:900;margin-top:2px">${day.max}°</div>
+                    <div style="font-size:10px;color:#64748B">${day.min}°</div>
+                    ${day.rainMm > 0 ? `<div style="font-size:9px;color:#0284C7;font-weight:700">${day.rainMm}mm</div>` : ''}
+                  </div>`;
+                }).join('')}
+              </div>`;
             }
           }).catch(() => {});
       }
+
+      // Public community observations for this district
+      fetch(`/api/reports/district/${encodeURIComponent(d.key)}`)
+        .then(r => r.ok ? r.json() : null)
+        .then(rep => {
+          const box = document.getElementById('drawerCommunityBox');
+          if (!box || !rep || state.selectedDistrict?.key !== d.key || state.drawerTab !== 'overview') return;
+          const total = (rep.corrections?.length || 0) + (rep.cropReports?.length || 0);
+          if (!total) return;
+          box.style.display = 'block';
+          box.innerHTML = `<div class="d-section-title" style="margin-top:12px">Community reports (${total})</div>` +
+            (rep.cropReports || []).slice(0, 3).map(cr => `<div class="mandi-card" style="padding:8px 10px">
+              <div style="font-weight:800;font-size:12.5px">Field ${esc(cr.parcelId)} · ${esc(cr.crop)}</div>
+              <div style="font-size:11px;color:#64748B">${cr.areaHa} ha · ${String(cr.createdAt || '').slice(0, 10)}</div>
+            </div>`).join('') +
+            (rep.corrections || []).slice(0, 3).map(co => `<div class="mandi-card" style="padding:8px 10px">
+              <div style="font-weight:800;font-size:12.5px">${esc(co.category)}</div>
+              <div style="font-size:11.5px;color:#4E5D6C">${esc(co.note)}</div>
+            </div>`).join('');
+        }).catch(() => {});
       return;
     }
 

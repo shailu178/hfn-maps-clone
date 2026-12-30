@@ -649,6 +649,8 @@
 
   /* 11. WALLET / CREDITS */
   function openCreditsModal(state, cb) {
+    const signedIn = Boolean(state.user);
+    const who = signedIn ? esc(state.user.displayName || state.user.email || 'Signed in') : 'Guest session';
     openModal({
       title: 'Location report credits',
       icon: 'sparkles',
@@ -656,20 +658,21 @@
       bodyHtml: `
         <div class="d-stat-card" style="background:#EFF8D8;border-color:#D4E8A3;text-align:center;padding:18px;margin-bottom:14px">
           <div style="font-size:32px;font-weight:900;color:#3B6B16">${state.credits}</div>
-          <div style="font-size:13px;font-weight:700;color:#3B6B16">Free report credits remaining</div>
+          <div style="font-size:13px;font-weight:700;color:#3B6B16">Report credits available · ${who}</div>
         </div>
-        <p style="font-size:13px;color:#4E5D6C;margin:0 0 12px">Clicking districts displays full agronomic profiles. Suggesting a map correction earns <strong>+1 credit</strong> immediately, stored locally in your browser.</p>
-        <div style="display:flex;gap:8px">
-          <button type="button" class="btn btn-primary" style="flex:1" id="btnRefillCredits">Reset to 4 free</button>
+        <p style="font-size:13px;color:#4E5D6C;margin:0 0 12px">Sign in with Google to sync your saved places, track report credits across devices, and earn <strong>+1 credit</strong> for each map correction or crop report you submit.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          ${signedIn
+            ? `<button type="button" class="btn btn-outline" style="flex:1" id="btnWalletSignOut">Sign out</button>`
+            : `<button type="button" class="btn btn-primary" style="flex:1" id="btnWalletSignIn">Sign in with Google</button>`}
           <button type="button" class="btn btn-mint" style="flex:1" id="btnEarnCredit">Suggest a correction (+1)</button>
         </div>
       `
     });
-    document.getElementById('btnRefillCredits').addEventListener('click', () => {
-      cb.onSetCredits(4);
-      closeModal();
-      showToast('Credits reset to 4 free', 'success');
-    });
+    const si = document.getElementById('btnWalletSignIn');
+    if (si) si.addEventListener('click', () => { closeModal(); cb.onSignIn(); });
+    const so = document.getElementById('btnWalletSignOut');
+    if (so) so.addEventListener('click', () => { closeModal(); cb.onSignOut(); });
     document.getElementById('btnEarnCredit').addEventListener('click', () => {
       closeModal();
       cb.onStartSuggest();

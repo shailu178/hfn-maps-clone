@@ -60,6 +60,10 @@
         <i data-lucide="sparkles"></i>
         <span id="creditsText">4 free</span>
       </button>
+      <button type="button" class="nav-btn" id="btnAuth" title="Sign in with Google" style="border:1px solid #D1D5DB;border-radius:999px;padding:0 11px;margin-left:2px">
+        <i data-lucide="user-circle"></i>
+        <span class="nav-label" id="authLabel">Sign in</span>
+      </button>
       <button type="button" class="share-btn" id="btnShare" title="Share map">
         <i data-lucide="share-2"></i>
         <span class="share-label" data-i18n="share">Share</span>
@@ -482,6 +486,7 @@
   <!-- Scripts -->
   <script src="./vendor/leaflet.js"></script>
   <script src="./vendor/lucide.min.js"></script>
+  <script src="./vendor/firebase-client.js"></script>
   <script src="./data/agri_data.js"></script>
   <script src="./js/map.js"></script>
   <script src="./js/ui.js"></script>

@@ -1,0 +1,18 @@
+{
+  "name": "hfn-maps-clone",
+  "version": "1.0.0",
+  "description": "Interactive agricultural intelligence map of India with Google Sign-In, cloud-synced bookmarks, community crop reporting, and cached live weather.",
+  "main": "server.js",
+  "scripts": {
+    "build:client": "bun build src/firebase-client.js --bundle --format=iife --target=browser --minify --outfile=vendor/firebase-client.js",
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "firebase": "^11.1.0",
+    "firebase-admin": "^13.0.2"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}
