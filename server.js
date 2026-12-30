@@ -294,6 +294,188 @@ app.post('/api/credits/reward', requireAuth, async (req, res) => {
   }
 });
 
+// ---- Community Hub & Direct Market APIs (non-PII public reads via Admin SDK) ----
+
+app.get('/api/community/posts', async (req, res) => {
+  if (!db) return res.json({ posts: [] });
+  const topic = String(req.query.topic || '').trim().toLowerCase();
+  const districtKey = sanitizeDistrictKey(req.query.districtKey || '');
+  try {
+    let ref = db.collection('communityPosts');
+    if (districtKey) ref = ref.where('districtKey', '==', districtKey);
+    const snap = await ref.limit(80).get();
+    // Optional caller UID (if signed in) to mark own posts for delete button
+    let callerUid = null;
+    const authHdr = req.headers.authorization || '';
+    const m = authHdr.match(/^Bearer\s+(.+)$/i);
+    if (m && admin.apps.length) {
+      try { callerUid = (await admin.auth().verifyIdToken(m[1])).uid; } catch (_) {}
+    }
+    let posts = snap.docs.map((d) => {
+      const x = d.data();
+      return {
+        id: d.id,
+        authorName: x.authorName || 'Farmer',
+        topic: x.topic || 'question',
+        district: x.district || '',
+        state: x.state || '',
+        districtKey: x.districtKey || '',
+        title: x.title || '',
+        body: x.body || '',
+        upvotes: Number(x.upvotes || 0),
+        replyCount: Number(x.replyCount || 0),
+        createdAt: x.createdAt || '',
+        isMine: Boolean(callerUid && x.ownerId === callerUid)
+      };
+    });
+    if (topic && topic !== 'all') {
+      posts = posts.filter((p) => p.topic === topic);
+    }
+    posts.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    return res.json({ posts: posts.slice(0, 40) });
+  } catch (err) {
+    console.error('GET /api/community/posts failed:', err.message);
+    return res.json({ posts: [] });
+  }
+});
+
+app.get('/api/community/posts/:postId/replies', async (req, res) => {
+  if (!db) return res.json({ replies: [] });
+  const postId = String(req.params.postId || '').trim();
+  if (!postId || !/^[a-zA-Z0-9_-]{1,128}$/.test(postId)) {
+    return res.status(400).json({ error: 'Invalid postId' });
+  }
+  try {
+    const snap = await db.collection('communityReplies')
+      .where('postId', '==', postId)
+      .limit(60)
+      .get();
+    const replies = snap.docs.map((d) => {
+      const x = d.data();
+      return {
+        id: d.id,
+        postId: x.postId,
+        authorName: x.authorName || 'Member',
+        body: x.body || '',
+        createdAt: x.createdAt || ''
+      };
+    }).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+    return res.json({ replies });
+  } catch (err) {
+    console.error('GET replies failed:', err.message);
+    return res.json({ replies: [] });
+  }
+});
+
+// Idempotent upvote toggle via server-only postVotes ledger
+app.post('/api/community/posts/:postId/vote', requireAuth, async (req, res) => {
+  if (!db) return res.status(503).json({ error: 'Database unavailable' });
+  const postId = String(req.params.postId || '').trim();
+  if (!postId || !/^[a-zA-Z0-9_-]{1,128}$/.test(postId)) {
+    return res.status(400).json({ error: 'Invalid postId' });
+  }
+  try {
+    const postRef = db.collection('communityPosts').doc(postId);
+    const voteRef = db.collection('postVotes').doc(`${postId}_${req.user.uid}`);
+    const out = await db.runTransaction(async (tx) => {
+      const [pSnap, vSnap] = await Promise.all([tx.get(postRef), tx.get(voteRef)]);
+      if (!pSnap.exists) return { status: 404, error: 'Post not found' };
+      const cur = Number(pSnap.data().upvotes || 0);
+      if (vSnap.exists) {
+        const next = Math.max(0, cur - 1);
+        tx.delete(voteRef);
+        tx.update(postRef, { upvotes: next });
+        return { status: 200, upvotes: next, voted: false };
+      }
+      const next = cur + 1;
+      tx.set(voteRef, { postId, ownerId: req.user.uid, createdAt: new Date().toISOString() });
+      tx.update(postRef, { upvotes: next });
+      return { status: 200, upvotes: next, voted: true };
+    });
+    if (out.status !== 200) return res.status(out.status).json({ error: out.error });
+    return res.json({ upvotes: out.upvotes, voted: out.voted });
+  } catch (err) {
+    console.error('POST vote failed:', err.message);
+    return res.status(500).json({ error: 'Could not update vote' });
+  }
+});
+
+// Increment reply count after verified reply creation (replay-protected)
+app.post('/api/community/posts/:postId/reply-ack', requireAuth, async (req, res) => {
+  if (!db) return res.status(503).json({ error: 'Database unavailable' });
+  const postId = String(req.params.postId || '').trim();
+  const replyId = String((req.body && req.body.replyId) || '').trim();
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(postId) || !/^[a-zA-Z0-9_-]{1,128}$/.test(replyId)) {
+    return res.status(400).json({ error: 'Invalid postId or replyId' });
+  }
+  try {
+    const replyRef = db.collection('communityReplies').doc(replyId);
+    const ackRef = db.collection('rewardedSubmissions').doc(`replyAck_${replyId}`);
+    const postRef = db.collection('communityPosts').doc(postId);
+    const out = await db.runTransaction(async (tx) => {
+      const [rSnap, aSnap, pSnap] = await Promise.all([tx.get(replyRef), tx.get(ackRef), tx.get(postRef)]);
+      if (!rSnap.exists || rSnap.data().ownerId !== req.user.uid || rSnap.data().postId !== postId) {
+        return { status: 403, error: 'Reply ownership verification failed' };
+      }
+      if (!pSnap.exists) return { status: 404, error: 'Post not found' };
+      if (aSnap.exists) return { status: 200, replyCount: Number(pSnap.data().replyCount || 0) };
+      const next = Number(pSnap.data().replyCount || 0) + 1;
+      tx.set(ackRef, { ownerId: req.user.uid, postId, replyId, createdAt: new Date().toISOString() });
+      tx.update(postRef, { replyCount: next });
+      return { status: 200, replyCount: next };
+    });
+    if (out.status !== 200) return res.status(out.status).json({ error: out.error });
+    return res.json({ replyCount: out.replyCount });
+  } catch (err) {
+    console.error('POST reply-ack failed:', err.message);
+    return res.status(500).json({ error: 'Failed to update reply count' });
+  }
+});
+
+// Direct FPO / Farmer Buy-Sell Market Offers (strips ownerId for public read)
+app.get('/api/community/offers', async (req, res) => {
+  if (!db) return res.json({ offers: [] });
+  const type = String(req.query.type || '').trim().toLowerCase();
+  const crop = String(req.query.crop || '').trim().toLowerCase();
+  const districtKey = sanitizeDistrictKey(req.query.districtKey || '');
+  try {
+    let ref = db.collection('marketOffers');
+    if (districtKey) ref = ref.where('districtKey', '==', districtKey);
+    const snap = await ref.limit(80).get();
+    let callerUid = null;
+    const authHdr = req.headers.authorization || '';
+    const m = authHdr.match(/^Bearer\s+(.+)$/i);
+    if (m && admin.apps.length) {
+      try { callerUid = (await admin.auth().verifyIdToken(m[1])).uid; } catch (_) {}
+    }
+    let offers = snap.docs.map((d) => {
+      const x = d.data();
+      return {
+        id: d.id,
+        authorName: x.authorName || 'Seller / Buyer',
+        type: x.type || 'sell',
+        crop: x.crop || '',
+        qtyQuintals: Number(x.qtyQuintals || 0),
+        pricePerQtl: Number(x.pricePerQtl || 0),
+        district: x.district || '',
+        state: x.state || '',
+        districtKey: x.districtKey || '',
+        contactNote: x.contactNote || '',
+        status: x.status || 'open',
+        createdAt: x.createdAt || '',
+        isMine: Boolean(callerUid && x.ownerId === callerUid)
+      };
+    });
+    if (type && type !== 'all') offers = offers.filter((o) => o.type === type);
+    if (crop && crop !== 'all') offers = offers.filter((o) => o.crop.toLowerCase().includes(crop));
+    offers.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    return res.json({ offers: offers.slice(0, 40) });
+  } catch (err) {
+    console.error('GET /api/community/offers failed:', err.message);
+    return res.json({ offers: [] });
+  }
+});
+
 // Serve static assets with appropriate GeoJSON MIME type & caching
 app.use('/data', express.static(path.join(ROOT, 'data'), {
   maxAge: '1d',
@@ -306,6 +488,10 @@ app.use('/data', express.static(path.join(ROOT, 'data'), {
 app.use('/vendor', express.static(path.join(ROOT, 'vendor'), { maxAge: '7d' }));
 app.use('/assets', express.static(path.join(ROOT, 'assets'), { maxAge: '7d' }));
 app.use('/js', express.static(path.join(ROOT, 'js'), { maxAge: '1h' }));
+app.get('/manifest.webmanifest', (_req, res) => {
+  res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+  res.sendFile(path.join(ROOT, 'manifest.webmanifest'));
+});
 app.get('/styles.css', (_req, res) => res.sendFile(path.join(ROOT, 'styles.css')));
 app.get('/boundaries.html', (_req, res) => res.sendFile(path.join(ROOT, 'boundaries.html')));
 app.get('/', (_req, res) => res.sendFile(path.join(ROOT, 'index.html')));

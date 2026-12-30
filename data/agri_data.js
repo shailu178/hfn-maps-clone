@@ -258,13 +258,23 @@
   ];
 
   const LANGUAGES = [
-    { code: 'en', label: 'English', mapLayers: 'Map layers', legend: 'Legend', explore: 'Explore', compare: 'Compare', saved: 'Saved', data: 'Data', share: 'Share', search: 'Village, district, crop or PIN code', analysis: 'Analysis', procurement: 'Procurement' },
-    { code: 'hi', label: 'हिन्दी', mapLayers: 'मैप लेयर', legend: 'संकेत', explore: 'खोजें', compare: 'तुलना', saved: 'सहेजे गए', data: 'डेटा', share: 'शेयर', search: 'गाँव, ज़िला, फसल या पिन कोड', analysis: 'विश्लेषण', procurement: 'खरीद' },
-    { code: 'pa', label: 'ਪੰਜਾਬੀ', mapLayers: 'ਨਕਸ਼ਾ ਲੇਅਰਾਂ', legend: 'ਲੇਜੈਂਡ', explore: 'ਪੜਚੋਲ', compare: 'ਤੁਲਨਾ', saved: 'ਸੰਭਾਲੇ', data: 'ਡਾਟਾ', share: 'ਸਾਂਝਾ ਕਰੋ', search: 'ਪਿੰਡ, ਜ਼ਿਲ੍ਹਾ, ਫ਼ਸਲ ਜਾਂ ਪਿੰਨ ਕੋਡ', analysis: 'ਵਿਸ਼ਲੇਸ਼ਣ', procurement: 'ਖ਼ਰੀਦ' },
-    { code: 'mr', label: 'मराठी', mapLayers: 'नकाशा थर', legend: 'सूची', explore: 'अन्वेषण', compare: 'तुलना', saved: 'जतन केलेले', data: 'डेटा', share: 'शेअर करा', search: 'गाव, जिल्हा, पीक किंवा पिन कोड', analysis: 'विश्लेषण', procurement: 'खरेदी' },
-    { code: 'ta', label: 'தமிழ்', mapLayers: 'வரைபட அடுக்குகள்', legend: 'குறியீடு', explore: 'ஆராய்', compare: 'ஒப்பிடு', saved: 'சேமித்தவை', data: 'தரவு', share: 'பகிர்', search: 'கிராமம், மாவட்டம், பயிர் அல்லது அஞ்சல் குறியீடு', analysis: 'பகுப்பாய்வு', procurement: 'கொள்முதல்' },
-    { code: 'te', label: 'తెలుగు', mapLayers: 'మ్యాప్ పొరలు', legend: 'లెజెండ్', explore: 'అన్వేషించండి', compare: 'పోల్చండి', saved: 'సేవ్ చేసినవి', data: 'డేటా', share: 'షేర్', search: 'గ్రామం, జిల్లా, పంట లేదా పిన్ కోడ్', analysis: 'విశ్లేషణ', procurement: 'సేకరణ' }
+    { code: 'en', speech: 'en-IN', label: 'English', mapLayers: 'Map layers', legend: 'Legend', explore: 'Explore', compare: 'Compare', saved: 'Saved', data: 'Data', share: 'Share', community: 'Community', search: 'Village, district, crop or PIN code', analysis: 'Analysis', procurement: 'Procurement', calc: 'Profit calc', advisory: 'Farm advisory' },
+    { code: 'hi', speech: 'hi-IN', label: 'हिन्दी', mapLayers: 'मैप लेयर', legend: 'संकेत', explore: 'खोजें', compare: 'तुलना', saved: 'सहेजे गए', data: 'डेटा', share: 'शेयर', community: 'समुदाय', search: 'गाँव, ज़िला, फसल या पिन कोड', analysis: 'विश्लेषण', procurement: 'खरीद', calc: 'मुनाफ़ा गणना', advisory: 'खेती सलाह' },
+    { code: 'pa', speech: 'pa-IN', label: 'ਪੰਜਾਬੀ', mapLayers: 'ਨਕਸ਼ਾ ਲੇਅਰਾਂ', legend: 'ਲੇਜੈਂਡ', explore: 'ਪੜਚੋਲ', compare: 'ਤੁਲਨਾ', saved: 'ਸੰਭਾਲੇ', data: 'ਡਾਟਾ', share: 'ਸਾਂਝਾ ਕਰੋ', community: 'ਭਾਈਚਾਰਾ', search: 'ਪਿੰਡ, ਜ਼ਿਲ੍ਹਾ, ਫ਼ਸਲ ਜਾਂ ਪਿੰਨ ਕੋਡ', analysis: 'ਵਿਸ਼ਲੇਸ਼ਣ', procurement: 'ਖ਼ਰੀਦ', calc: 'ਲਾਭ ਹਿਸਾਬ', advisory: 'ਖੇਤੀ ਸਲਾਹ' },
+    { code: 'mr', speech: 'mr-IN', label: 'मराठी', mapLayers: 'नकाशा थर', legend: 'सूची', explore: 'अन्वेषण', compare: 'तुलना', saved: 'जतन केलेले', data: 'डेटा', share: 'शेअर करा', community: 'समुदाय', search: 'गाव, जिल्हा, पीक किंवा पिन कोड', analysis: 'विश्लेषण', procurement: 'खरेदी', calc: 'नफा गणित', advisory: 'शेती सल्ला' },
+    { code: 'ta', speech: 'ta-IN', label: 'தமிழ்', mapLayers: 'வரைபட அடுக்குகள்', legend: 'குறியீடு', explore: 'ஆராய்', compare: 'ஒப்பிடு', saved: 'சேமித்தவை', data: 'தரவு', share: 'பகிர்', community: 'சமூகம்', search: 'கிராமம், மாவட்டம், பயிர் அல்லது அஞ்சல் குறியீடு', analysis: 'பகுப்பாய்வு', procurement: 'கொள்முதல்', calc: 'லாபக் கணிப்பு', advisory: 'பண்ணை ஆலோசனை' },
+    { code: 'te', speech: 'te-IN', label: 'తెలుగు', mapLayers: 'మ్యాప్ పొరలు', legend: 'లెజెండ్', explore: 'అన్వేషించండి', compare: 'పోల్చండి', saved: 'సేవ్ చేసినవి', data: 'డేటా', share: 'షేర్', community: 'సమాజం', search: 'గ్రామం, జిల్లా, పంట లేదా పిన్ కోడ్', analysis: 'విశ్లేషణ', procurement: 'సేకరణ', calc: 'లాభ గణన', advisory: 'వ్యవసాయ సలహా' }
   ];
+
+  // Realistic Indian per-acre paid-out input cost benchmarks (INR / acre: seed, fertilizer, labor, irrigation, plant protection)
+  const INPUT_COST_PER_ACRE = {
+    'Wheat': 14500, 'Rice': 19500, 'Basmati Rice': 22500, 'Cotton': 24000,
+    'Maize': 13500, 'Soybean': 11800, 'Mustard & Rapeseed': 10200, 'Groundnut': 16800,
+    'Sugarcane': 38000, 'Chana (Gram)': 9800, 'Urad (Black Gram)': 8600, 'Tur (Arhar)': 10500,
+    'Moong (Green Gram)': 8200, 'Onion': 34000, 'Potato': 42000, 'Tomato': 46000,
+    'Bajra (Pearl Millet)': 7600, 'Jowar (Sorghum)': 8200, 'Ragi (Finger Millet)': 9000,
+    'Dry Chilli': 48000, 'Turmeric': 44000
+  };
 
   // Well-known real APMC Mandis to seed across India
   const FEATURED_MANDIS = [
@@ -654,6 +664,7 @@
     ANALYSIS_LAYERS,
     SEARCH_EXAMPLES,
     LANGUAGES,
+    INPUT_COST_PER_ACRE,
     buildAgriDataset,
     haversineKm,
     getYearMultiplier,

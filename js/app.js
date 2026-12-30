@@ -262,7 +262,12 @@
         renderCurrentDrawer();
       },
       onOpenCard: (d) => MOD.openReportCardModal(d, state),
-      onOpenProcurement: (d) => openProcurement(d)
+      onOpenProcurement: (d) => openProcurement(d),
+      onOpenCalc: (d) => {
+        if (window.HFN_COMMUNITY) {
+          window.HFN_COMMUNITY.openProfitCalcModal(state, dataset, d);
+        }
+      }
     });
     if (window.lucide) window.lucide.createIcons({ root: document.getElementById('detailDrawer') });
   }
@@ -405,6 +410,56 @@
       closeDrawer();
       mapCtrl.fitIndia();
     });
+    const openComm = () => {
+      if (window.HFN_COMMUNITY) {
+        window.HFN_COMMUNITY.openCommunityModal(state, dataset, {
+          onNeedsStandalone: (url) => showStandaloneSignInPrompt(url)
+        });
+      }
+    };
+    const openCalc = (dist) => {
+      if (window.HFN_COMMUNITY) {
+        window.HFN_COMMUNITY.openProfitCalcModal(state, dataset, dist || state.selectedDistrict);
+      }
+    };
+    const btnNavComm = document.getElementById('btnNavCommunity');
+    if (btnNavComm) btnNavComm.addEventListener('click', openComm);
+    const btnCommCard = document.getElementById('btnOpenCommunityCard');
+    if (btnCommCard) btnCommCard.addEventListener('click', openComm);
+    const btnCalc = document.getElementById('btnOpenCalc');
+    if (btnCalc) btnCalc.addEventListener('click', () => openCalc(null));
+
+    // Voice search using active UI language (en-IN, hi-IN, pa-IN, mr-IN, ta-IN, te-IN)
+    const voiceBtn = document.getElementById('btnVoiceSearch');
+    if (voiceBtn) {
+      voiceBtn.addEventListener('click', () => {
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SR) {
+          UI.showToast('Voice search is not supported in this browser', 'warn');
+          return;
+        }
+        const langObj = D.LANGUAGES.find(x => x.code === state.lang) || D.LANGUAGES[0];
+        const rec = new SR();
+        rec.lang = langObj.speech || 'en-IN';
+        rec.interimResults = false;
+        rec.maxAlternatives = 1;
+        voiceBtn.style.color = '#DC2626';
+        UI.showToast(`Listening (${langObj.label})… speak a district or crop`);
+        rec.onresult = (e) => {
+          const spoken = e.results?.[0]?.[0]?.transcript || '';
+          const inp = document.getElementById('searchInput');
+          if (inp && spoken) {
+            inp.value = spoken;
+            inp.dispatchEvent(new Event('input'));
+            inp.focus();
+          }
+        };
+        rec.onerror = () => UI.showToast('Could not hear speech — please try again', 'warn');
+        rec.onend = () => { voiceBtn.style.color = '#2A9047'; };
+        rec.start();
+      });
+    }
+
     document.getElementById('btnNavExplore').addEventListener('click', () => {
       MOD.openExploreModal(state, dataset, {
         onSelectDistrict: (d) => { mapCtrl.flyToDistrict(d, 8); openDistrictDrawer(d); },

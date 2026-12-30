@@ -2506,9 +2506,20 @@ body.drawer-open .detail-drawer {
   .brand-name {
     display: none;
   }
+  .brand-logo {
+    width: 28px;
+    height: 28px;
+  }
+  .nav-btn,
+  #btnAuth,
+  .share-btn {
+    width: 29px;
+    height: 29px;
+  }
   .credits-pill {
-    padding: 0 7px;
-    font-size: 11px;
+    padding: 0 6px;
+    font-size: 10.5px;
+    height: 28px;
   }
   .d-stat-grid {
     gap: 6px;

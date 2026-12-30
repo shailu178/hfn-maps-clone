@@ -679,10 +679,11 @@
     });
   }
 
-  /* 12. REPORT CARD */
+  /* 12. REPORT CARD (with WhatsApp-ready farmer summary) */
   function openReportCardModal(d, state) {
     const D = global.HFN_DATA;
     const top = d.crops[0];
+    const summaryText = `🌾 *${d.name}, ${d.state}* (${D.formatYearLabel(state.year)})\nDominant crop: ${d.dominant}${top ? ' (' + D.formatIndianNumber(top.area) + ' ha)' : ''}\nGroundwater (CGWB): ${d.water.gw}% · Irrigated: ${d.water.irr}%\nSoil pH: ${d.soil.ph} · OC: ${d.soil.oc}%\nWeather: ${d.weather.temp}°C ${d.weather.cond}\nRisk score: ${d.risk}/100\nOpen map: ${window.location.href}`;
     openModal({
       title: `${d.name} · Snapshot card`,
       icon: 'image',
@@ -706,11 +707,16 @@
         </div>
       `,
       footerHtml: `
-        <button type="button" class="btn btn-mint" onclick="window.print()">Print / Save PDF</button>
-        <button type="button" class="btn btn-primary" id="btnCardClose">Done</button>
+        <a class="btn btn-primary" href="https://wa.me/?text=${encodeURIComponent(summaryText)}" target="_blank" rel="noopener" style="text-decoration:none">Share on WhatsApp</a>
+        <button type="button" class="btn btn-mint" id="btnCopySummaryWa">Copy text</button>
+        <button type="button" class="btn btn-outline" onclick="window.print()">Print PDF</button>
       `
     });
-    document.getElementById('btnCardClose').addEventListener('click', closeModal);
+    const cp = document.getElementById('btnCopySummaryWa');
+    if (cp) cp.addEventListener('click', () => {
+      navigator.clipboard?.writeText(summaryText).catch(() => {});
+      showToast('WhatsApp summary copied!', 'success');
+    });
   }
 
   global.HFN_MODALS = {

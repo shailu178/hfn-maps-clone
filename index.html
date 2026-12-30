@@ -10,6 +10,7 @@
   <meta name="description" content="Explore Indian agriculture, district crop patterns, yields, soil health, groundwater extraction, live mandi prices, and rural infrastructure across 760 districts." />
   <meta name="theme-color" content="#2A9047" />
   <link rel="icon" type="image/svg+xml" href="./assets/hfn-icon.svg" />
+  <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="stylesheet" href="./vendor/leaflet.css" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
@@ -33,12 +34,19 @@
         <button type="button" class="search-clear" id="searchClear" title="Clear search" aria-label="Clear search">
           <i data-lucide="x" style="width:14px;height:14px"></i>
         </button>
+        <button type="button" id="btnVoiceSearch" title="Voice search" aria-label="Voice search" style="display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;color:#2A9047;flex-shrink:0">
+          <i data-lucide="mic" style="width:15px;height:15px"></i>
+        </button>
         <span class="search-kbd" id="searchKbd">/</span>
       </div>
       <div class="search-dropdown" id="searchDropdown" role="listbox"></div>
     </div>
 
     <nav class="header-nav" aria-label="Primary actions">
+      <button type="button" class="nav-btn" id="btnNavCommunity" title="Community Q&A and Buy/Sell">
+        <i data-lucide="users"></i>
+        <span class="nav-label" data-i18n="community">Community</span>
+      </button>
       <button type="button" class="nav-btn" id="btnNavExplore" title="Explore districts">
         <i data-lucide="list-filter"></i>
         <span class="nav-label" data-i18n="explore">Explore</span>
@@ -134,6 +142,17 @@
           <button type="button" class="sec-btn" id="btnOpenGovEst">
             <i data-lucide="map"></i>
             <span>Gov estimates</span>
+          </button>
+        </div>
+
+        <div class="secondary-actions-row" style="margin-top:-2px">
+          <button type="button" class="sec-btn" id="btnOpenCalc">
+            <i data-lucide="calculator"></i>
+            <span data-i18n="calc">Profit calc</span>
+          </button>
+          <button type="button" class="sec-btn" id="btnOpenCommunityCard">
+            <i data-lucide="users"></i>
+            <span data-i18n="community">Community</span>
           </button>
         </div>
 
@@ -494,6 +513,7 @@
   <script src="./js/map.js"></script>
   <script src="./js/ui.js"></script>
   <script src="./js/modals.js"></script>
+  <script src="./js/community.js"></script>
   <script src="./js/app.js"></script>
 </body>
 </html>

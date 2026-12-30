@@ -12,6 +12,7 @@ import {
   collection,
   doc,
   addDoc,
+  updateDoc,
   deleteDoc,
   query,
   where,
@@ -292,17 +293,147 @@ async function consumeCredit() {
   return data.wallet || null;
 }
 
+async function getIdToken() {
+  if (!currentUser) return null;
+  return currentUser.getIdToken();
+}
+
+function getDisplayName(user) {
+  const raw = (user && (user.displayName || (user.email ? user.email.split('@')[0] : ''))) || 'Community Member';
+  return String(raw).trim().slice(0, 80);
+}
+
+async function createCommunityPost({ topic, district, state, districtKey, title, body }) {
+  const user = await requireUser();
+  const payload = {
+    ownerId: user.uid,
+    authorName: getDisplayName(user),
+    topic: String(topic || 'question').slice(0, 30),
+    district: String(district || '').slice(0, 100),
+    state: String(state || '').slice(0, 100),
+    districtKey: String(districtKey || '').slice(0, 160),
+    title: String(title || '').trim().slice(0, 140),
+    body: String(body || '').trim().slice(0, 1500),
+    upvotes: 0,
+    replyCount: 0,
+    createdAt: new Date().toISOString()
+  };
+  try {
+    const ref = await addDoc(collection(db, 'communityPosts'), payload);
+    return { id: ref.id, ...payload, isMine: true };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, 'communityPosts');
+  }
+}
+
+async function deleteCommunityPost(postId) {
+  await requireUser();
+  try {
+    await deleteDoc(doc(db, 'communityPosts', postId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `communityPosts/${postId}`);
+  }
+}
+
+async function createCommunityReply({ postId, body }) {
+  const user = await requireUser();
+  const payload = {
+    ownerId: user.uid,
+    postId: String(postId || '').slice(0, 128),
+    authorName: getDisplayName(user),
+    body: String(body || '').trim().slice(0, 1000),
+    createdAt: new Date().toISOString()
+  };
+  let ref;
+  try {
+    ref = await addDoc(collection(db, 'communityReplies'), payload);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, 'communityReplies');
+  }
+  const token = await user.getIdToken();
+  const ack = await fetch(`/api/community/posts/${encodeURIComponent(postId)}/reply-ack`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ replyId: ref.id })
+  });
+  const ackData = ack.ok ? await ack.json() : null;
+  return { id: ref.id, ...payload, replyCount: ackData ? ackData.replyCount : null };
+}
+
+async function togglePostVote(postId) {
+  const user = await requireUser();
+  const token = await user.getIdToken();
+  const r = await fetch(`/api/community/posts/${encodeURIComponent(postId)}/vote`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  if (!r.ok) throw new Error('Could not record vote');
+  return r.json();
+}
+
+async function createMarketOffer({ type, crop, qtyQuintals, pricePerQtl, district, state, districtKey, contactNote }) {
+  const user = await requireUser();
+  const payload = {
+    ownerId: user.uid,
+    authorName: getDisplayName(user),
+    type: type === 'buy' ? 'buy' : 'sell',
+    crop: String(crop || '').trim().slice(0, 80),
+    qtyQuintals: Number(qtyQuintals || 1),
+    pricePerQtl: Number(pricePerQtl || 1),
+    district: String(district || '').slice(0, 100),
+    state: String(state || '').slice(0, 100),
+    districtKey: String(districtKey || '').slice(0, 160),
+    contactNote: String(contactNote || '').trim().slice(0, 240),
+    status: 'open',
+    createdAt: new Date().toISOString()
+  };
+  try {
+    const ref = await addDoc(collection(db, 'marketOffers'), payload);
+    return { id: ref.id, ...payload, isMine: true };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, 'marketOffers');
+  }
+}
+
+async function setOfferStatus(offerId, status) {
+  await requireUser();
+  try {
+    await updateDoc(doc(db, 'marketOffers', offerId), {
+      status: status === 'closed' ? 'closed' : 'open'
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `marketOffers/${offerId}`);
+  }
+}
+
+async function deleteMarketOffer(offerId) {
+  await requireUser();
+  try {
+    await deleteDoc(doc(db, 'marketOffers', offerId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `marketOffers/${offerId}`);
+  }
+}
+
 window.HFN_CLOUD = {
   init,
   signIn,
   signOut,
   requireUser,
   getUser: () => currentUser,
+  getIdToken,
   savePlace,
   removeSavedPlace,
   submitCorrection,
   submitCropReport,
   consumeCredit,
+  createCommunityPost,
+  deleteCommunityPost,
+  createCommunityReply,
+  togglePostVote,
+  createMarketOffer,
+  setOfferStatus,
+  deleteMarketOffer,
   isEmbeddedFrame,
   getStandaloneUrl
 };

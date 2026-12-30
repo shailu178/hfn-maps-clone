@@ -298,6 +298,9 @@
             const fBox = document.getElementById('drawerForecastBox');
             if (fBox && Array.isArray(j.daily) && j.daily.length && state.selectedDistrict?.key === d.key && state.drawerTab === 'overview') {
               fBox.style.display = 'block';
+              const advHtml = (global.HFN_COMMUNITY && global.HFN_COMMUNITY.renderAdvisoryHtml)
+                ? global.HFN_COMMUNITY.renderAdvisoryHtml(global.HFN_COMMUNITY.computeFarmAdvisory(j.daily, j.current, d.water.gw))
+                : '';
               fBox.innerHTML = `<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px">
                 ${j.daily.slice(0, 7).map(day => {
                   const lbl = new Date(day.date + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short' }).slice(0, 2);
@@ -308,7 +311,7 @@
                     ${day.rainMm > 0 ? `<div style="font-size:9px;color:#0284C7;font-weight:700">${day.rainMm}mm</div>` : ''}
                   </div>`;
                 }).join('')}
-              </div>`;
+              </div>${advHtml}`;
             }
           }).catch(() => {});
       }
@@ -383,7 +386,13 @@
             </tbody>
           </table>
         </div>
+
+        <button type="button" class="btn btn-primary" style="width:100%" id="btnOpenCalcFromCrops">
+          Open Crop Profit Calculator →
+        </button>
       `;
+      const cb = body.querySelector('#btnOpenCalcFromCrops');
+      if (cb && handlers.onOpenCalc) cb.addEventListener('click', () => handlers.onOpenCalc(d));
       return;
     }
 

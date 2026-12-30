@@ -2,29 +2,25 @@ rules_version = '2';
 
 // Assumed Data Model:
 //   - userWallets/{uid}: Server-managed report credit balance and stats.
-//     Fields: ownerId (string, <= 128), credits (number, >= 0), reportsViewed (number, >= 0),
-//             contributions (number, >= 0), updatedAt (string ISO-8601 UTC).
+//   - rewardedSubmissions/{rewardId}: Server-only replay-protection ledger for credits & reply counts.
+//   - postVotes/{voteId}: Server-only idempotent upvote ledger for community posts.
 //   - savedPlaces/{placeId}: Per-user bookmarked Indian districts.
-//     Fields: ownerId (string, immutable, <= 128), districtKey (string, <= 160),
-//             districtName (string, <= 100), state (string, <= 100),
-//             dominant (string, <= 60), gw (number, 0..500), createdAt (string ISO-8601 UTC, immutable).
-//   - corrections/{correctionId}: User-submitted map correction suggestions.
-//     Fields: ownerId (string, immutable, <= 128), districtKey (string, immutable, <= 160),
-//             locationLabel (string, <= 180), category (string allowlist),
-//             note (string, <= 1000), lat (number, -90..90), lng (number, -180..180),
-//             isPublic (bool), createdAt (string ISO-8601 UTC, immutable).
-//   - cropReports/{reportId}: Standing crop reports submitted from Field boundaries.
-//     Fields: ownerId (string, immutable, <= 128), parcelId (string, <= 64),
-//             district (string, <= 100), state (string, <= 100),
-//             districtKey (string, immutable, <= 160), crop (string allowlist),
-//             areaHa (number, > 0, <= 100000), isPublic (bool),
-//             createdAt (string ISO-8601 UTC, immutable).
+//   - corrections/{correctionId}: Map correction reports (public feed served via Admin SDK stripping PII).
+//   - cropReports/{reportId}: Field boundary crop reports (public feed served via Admin SDK stripping PII).
+//   - communityPosts/{postId}: Q&A, pest alerts, water updates, crop tips (public feed via Admin SDK stripping ownerId).
+//   - communityReplies/{replyId}: Replies linked to communityPosts (public feed via Admin SDK stripping ownerId).
+//   - marketOffers/{offerId}: Direct FPO/farmer buy & sell listings (public feed via Admin SDK stripping ownerId).
 //
 // Access Matrix:
 //   - userWallets/{uid}: get -> Google-authenticated owner only; list/create/update/delete -> server (Admin SDK) only.
-//   - savedPlaces/{placeId}: get/list/delete -> owner only; create/update -> owner only with strict schema validation.
-//   - corrections/{correctionId}: get/list/delete -> owner only (public non-PII feed served exclusively by server Admin SDK); create/update -> owner only.
-//   - cropReports/{reportId}: get/list/delete -> owner only (public non-PII feed served exclusively by server Admin SDK); create/update -> owner only.
+//   - rewardedSubmissions/{rewardId}: denied to all clients (Admin SDK only).
+//   - postVotes/{voteId}: denied to all clients (Admin SDK only).
+//   - savedPlaces/{placeId}: get/list/create/update/delete -> owner only with strict validation.
+//   - corrections/{correctionId}: get/list/create/update/delete -> owner only with strict validation.
+//   - cropReports/{reportId}: get/list/create/update/delete -> owner only with strict validation.
+//   - communityPosts/{postId}: get/list/create/update/delete -> owner only; upvotes/replyCount server-owned.
+//   - communityReplies/{replyId}: get/list/create/update/delete -> owner only; requires existing parent postId.
+//   - marketOffers/{offerId}: get/list/create/update/delete -> owner only; status must start 'open'.
 //   - All other paths: denied by default.
 
 service cloud.firestore {
@@ -124,10 +120,52 @@ service cloud.firestore {
         && isIsoTimestamp(data.createdAt);
     }
 
+    function isValidCommunityPost(data) {
+      return hasRequiredFields(['ownerId', 'authorName', 'topic', 'district', 'state', 'districtKey', 'title', 'body', 'upvotes', 'replyCount', 'createdAt'])
+        && hasOnlyAllowedFields(['ownerId', 'authorName', 'topic', 'district', 'state', 'districtKey', 'title', 'body', 'upvotes', 'replyCount', 'createdAt'])
+        && isBoundedString(data.ownerId, 1, 128)
+        && isBoundedString(data.authorName, 1, 80)
+        && data.topic in ['question', 'pest', 'water', 'tip']
+        && isBoundedString(data.district, 1, 100)
+        && isBoundedString(data.state, 1, 100)
+        && isValidDistrictKey(data.districtKey, false)
+        && isBoundedString(data.title, 1, 140)
+        && isBoundedString(data.body, 1, 1500)
+        && data.upvotes is number && data.upvotes >= 0 && data.upvotes <= 1000000
+        && data.replyCount is number && data.replyCount >= 0 && data.replyCount <= 100000
+        && isIsoTimestamp(data.createdAt);
+    }
+
+    function isValidCommunityReply(data) {
+      return hasRequiredFields(['ownerId', 'postId', 'authorName', 'body', 'createdAt'])
+        && hasOnlyAllowedFields(['ownerId', 'postId', 'authorName', 'body', 'createdAt'])
+        && isBoundedString(data.ownerId, 1, 128)
+        && isBoundedString(data.postId, 1, 128)
+        && isBoundedString(data.authorName, 1, 80)
+        && isBoundedString(data.body, 1, 1000)
+        && isIsoTimestamp(data.createdAt);
+    }
+
+    function isValidMarketOffer(data) {
+      return hasRequiredFields(['ownerId', 'authorName', 'type', 'crop', 'qtyQuintals', 'pricePerQtl', 'district', 'state', 'districtKey', 'contactNote', 'status', 'createdAt'])
+        && hasOnlyAllowedFields(['ownerId', 'authorName', 'type', 'crop', 'qtyQuintals', 'pricePerQtl', 'district', 'state', 'districtKey', 'contactNote', 'status', 'createdAt'])
+        && isBoundedString(data.ownerId, 1, 128)
+        && isBoundedString(data.authorName, 1, 80)
+        && data.type in ['buy', 'sell']
+        && isBoundedString(data.crop, 1, 80)
+        && data.qtyQuintals is number && data.qtyQuintals > 0 && data.qtyQuintals <= 50000
+        && data.pricePerQtl is number && data.pricePerQtl >= 100 && data.pricePerQtl <= 300000
+        && isBoundedString(data.district, 1, 100)
+        && isBoundedString(data.state, 1, 100)
+        && isValidDistrictKey(data.districtKey, false)
+        && isBoundedString(data.contactNote, 1, 240)
+        && data.status in ['open', 'closed']
+        && isIsoTimestamp(data.createdAt);
+    }
+
     match /userWallets/{uid} {
       allow get: if isOwner(uid);
-      allow list: if false;
-      allow create, update, delete: if false;
+      allow list, create, update, delete: if false;
     }
 
     match /savedPlaces/{placeId} {
@@ -166,7 +204,51 @@ service cloud.firestore {
         && isValidCropReport(request.resource.data);
     }
 
+    match /communityPosts/{postId} {
+      allow list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow get, delete: if isAuthenticated() && resource.data.get('ownerId', '') == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.upvotes == 0
+        && request.resource.data.replyCount == 0
+        && isValidCommunityPost(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.get('ownerId', '') == request.auth.uid
+        && areImmutableFieldsUnchanged(['ownerId', 'district', 'state', 'districtKey', 'upvotes', 'replyCount', 'createdAt'])
+        && isValidCommunityPost(request.resource.data);
+    }
+
+    match /communityReplies/{replyId} {
+      allow list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow get, delete: if isAuthenticated() && resource.data.get('ownerId', '') == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && exists(/databases/$(database)/documents/communityPosts/$(request.resource.data.postId))
+        && isValidCommunityReply(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.get('ownerId', '') == request.auth.uid
+        && areImmutableFieldsUnchanged(['ownerId', 'postId', 'createdAt'])
+        && isValidCommunityReply(request.resource.data);
+    }
+
+    match /marketOffers/{offerId} {
+      allow list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow get, delete: if isAuthenticated() && resource.data.get('ownerId', '') == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.status == 'open'
+        && isValidMarketOffer(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.get('ownerId', '') == request.auth.uid
+        && areImmutableFieldsUnchanged(['ownerId', 'type', 'crop', 'district', 'state', 'districtKey', 'createdAt'])
+        && isValidMarketOffer(request.resource.data);
+    }
+
     match /rewardedSubmissions/{rewardId} {
+      allow read, write: if false;
+    }
+
+    match /postVotes/{voteId} {
       allow read, write: if false;
     }
 
