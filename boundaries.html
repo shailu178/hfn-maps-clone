@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Field boundaries · HFN Maps</title>
+  <meta name="theme-color" content="#2A9047" />
+  <link rel="icon" type="image/svg+xml" href="./assets/hfn-icon.svg" />
+  <link rel="stylesheet" href="./vendor/leaflet.css" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="app-header">
+    <a href="./index.html" class="brand-btn" style="text-decoration:none">
+      <img src="./assets/hfn-icon.svg" alt="HFN" class="brand-logo" />
+      <span class="brand-name">Field boundaries</span>
+    </a>
+    <div style="font-size:13px;color:#64748B;font-weight:700;margin-left:4px">
+      Sentinel-2 10m candidate farm outlines · Oct–Dec 2025 / Jan–Mar 2026
+    </div>
+    <div class="header-nav">
+      <a href="./index.html" class="btn btn-mint" style="text-decoration:none">← Back to HFN Maps</a>
+    </div>
+  </header>
+
+  <main class="map-shell">
+    <div id="bmap" style="width:100%;height:100%"></div>
+  </main>
+
+  <aside class="left-panels" style="width:316px">
+    <section class="float-card" style="max-height:100%">
+      <div class="card-header" style="cursor:default">
+        <div class="card-title">
+          <i data-lucide="scan"></i>
+          <span>Explore &amp; report my crop</span>
+        </div>
+      </div>
+      <div class="layers-body scroll-y">
+        <div class="field-group" style="margin-bottom:8px">
+          <label for="bDistSel">Focus district</label>
+          <select class="ui-select" id="bDistSel">
+            <option value="23.83,79.44,Damoh,Madhya Pradesh">Damoh, Madhya Pradesh</option>
+            <option value="18.52,73.85,Pune,Maharashtra">Pune, Maharashtra</option>
+            <option value="30.90,75.85,Ludhiana,Punjab">Ludhiana, Punjab</option>
+            <option value="29.69,76.99,Karnal,Haryana">Karnal, Haryana</option>
+            <option value="16.30,80.43,Guntur,Andhra Pradesh">Guntur, Andhra Pradesh</option>
+          </select>
+        </div>
+
+        <div class="modal-tabs" style="margin-bottom:10px">
+          <button type="button" class="modal-tab active" data-btab="districts">Districts</button>
+          <button type="button" class="modal-tab" data-btab="sizes">Field sizes</button>
+          <button type="button" class="modal-tab" data-btab="checks">Checks</button>
+        </div>
+
+        <div id="bTabBody"></div>
+      </div>
+    </section>
+  </aside>
+
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script src="./vendor/leaflet.js"></script>
+  <script src="./vendor/lucide.min.js"></script>
+  <script>
+    const map = L.map('bmap', { zoomControl: false }).setView([23.832, 79.442], 14);
+    L.control.zoom({ position: 'topright' }).addTo(map);
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 18
+    }).addTo(map);
+
+    const parcelLayer = L.layerGroup().addTo(map);
+    let selectedParcel = null;
+
+    function toast(msg) {
+      const c = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      el.className = 'toast success';
+      el.textContent = msg;
+      c.appendChild(el);
+      setTimeout(() => el.remove(), 2600);
+    }
+
+    function generateParcels(lat, lng) {
+      parcelLayer.clearLayers();
+      const crops = ['Wheat', 'Soybean', 'Chana', 'Rice', 'Sugarcane', 'Cotton'];
+      const colors = { Wheat: '#B5771E', Soybean: '#30B3AD', Chana: '#7BA0CB', Rice: '#38A260', Sugarcane: '#8EB938', Cotton: '#A487D1' };
+      const parcels = [];
+      for (let r = -3; r <= 3; r++) {
+        for (let c = -4; c <= 4; c++) {
+          const jLat = lat + r * 0.0028 + ((r * 13 + c * 7) % 5) * 0.00018;
+          const jLng = lng + c * 0.0033 + ((r * 5 + c * 11) % 5) * 0.0002;
+          const h = 0.0019 + Math.abs((r * c + 3) % 4) * 0.00025;
+          const w = 0.0024 + Math.abs((r + c + 2) % 3) * 0.0003;
+          const crop = crops[Math.abs(r * 3 + c * 5) % crops.length];
+          const ha = +(h * w * 11100 * 10200 / 10000).toFixed(2);
+          const id = `IND-P${Math.abs(r * 100 + c * 17 + 402)}`;
+          const coords = [
+            [jLat, jLng],
+            [jLat + h * 0.94, jLng + 0.00018],
+            [jLat + h, jLng + w],
+            [jLat + 0.00012, jLng + w * 0.95]
+          ];
+          const poly = L.polygon(coords, {
+            color: '#FFFFFF',
+            weight: 1.6,
+            fillColor: colors[crop],
+            fillOpacity: 0.42
+          }).addTo(parcelLayer);
+          poly.bindTooltip(`<b>${id}</b><br/>${crop} · ${ha} ha`);
+          poly.on('click', () => {
+            selectedParcel = { id, crop, ha };
+            renderTab('checks');
+            toast(`Selected field ${id} (${ha} ha)`);
+          });
+          parcels.push({ id, crop, ha });
+        }
+      }
+      return parcels;
+    }
+
+    let currentParcels = generateParcels(23.83, 79.44);
+
+    function renderTab(tab) {
+      document.querySelectorAll('[data-btab]').forEach(b => b.classList.toggle('active', b.dataset.btab === tab));
+      const el = document.getElementById('bTabBody');
+      if (tab === 'districts') {
+        el.innerHTML = `
+          <div class="d-stat-grid">
+            <div class="d-stat-card"><div class="d-stat-label">Mapped plots</div><div class="d-stat-value">${currentParcels.length}</div></div>
+            <div class="d-stat-card"><div class="d-stat-label">Avg size</div><div class="d-stat-value">${(currentParcels.reduce((a, b) => a + b.ha, 0) / currentParcels.length).toFixed(2)} ha</div></div>
+          </div>
+          <p style="font-size:12.5px;color:#64748B;margin:0 0 10px">Tap any coloured polygon on the Sentinel-2 satellite map to inspect plot geometry, claim a farm, or report the standing crop.</p>
+          <div class="pill-badge safe">Confidence: High (10m Sentinel-2)</div>`;
+      } else if (tab === 'sizes') {
+        el.innerHTML = `
+          <div class="d-stat-card" style="margin-bottom:8px">
+            <div class="d-stat-label">Marginal (&lt;1 ha)</div>
+            <div class="d-crop-bar-bg"><div class="d-crop-bar-fill" style="width:28%;background:#38A260"></div></div>
+          </div>
+          <div class="d-stat-card" style="margin-bottom:8px">
+            <div class="d-stat-label">Small (1–2 ha)</div>
+            <div class="d-crop-bar-bg"><div class="d-crop-bar-fill" style="width:46%;background:#8EB938"></div></div>
+          </div>
+          <div class="d-stat-card">
+            <div class="d-stat-label">Medium+ (&gt;2 ha)</div>
+            <div class="d-crop-bar-bg"><div class="d-crop-bar-fill" style="width:26%;background:#B5771E"></div></div>
+          </div>`;
+      } else {
+        const p = selectedParcel || currentParcels[0];
+        el.innerHTML = `
+          <div class="d-stat-card" style="margin-bottom:10px">
+            <div style="font-weight:900;font-size:14px">${p.id}</div>
+            <div style="font-size:12px;color:#64748B">Est. area: ${p.ha} ha · Model: ${p.crop}</div>
+          </div>
+          <div class="field-group" style="margin-bottom:10px">
+            <label>Confirm standing crop</label>
+            <select class="ui-select" id="repCropSel">
+              ${['Wheat', 'Rice', 'Soybean', 'Cotton', 'Sugarcane', 'Chana (Gram)', 'Maize', 'Mustard'].map(c => `<option ${c === p.crop ? 'selected' : ''}>${c}</option>`).join('')}
+            </select>
+          </div>
+          <button type="button" class="btn btn-primary" style="width:100%" id="btnSavePlotReport">Report my crop (+1 credit)</button>`;
+        el.querySelector('#btnSavePlotReport').addEventListener('click', () => {
+          const c = document.getElementById('repCropSel').value;
+          const prev = Number(localStorage.getItem('hfn_credits') ?? 4);
+          localStorage.setItem('hfn_credits', String(prev + 1));
+          toast(`Reported ${c} for ${p.id} · +1 credit saved!`);
+        });
+      }
+    }
+
+    document.querySelectorAll('[data-btab]').forEach(b => b.addEventListener('click', () => renderTab(b.dataset.btab)));
+    document.getElementById('bDistSel').addEventListener('change', (e) => {
+      const [la, ln] = e.target.value.split(',').map(Number);
+      map.setView([la, ln], 14);
+      currentParcels = generateParcels(la, ln);
+      selectedParcel = null;
+      renderTab('districts');
+    });
+
+    renderTab('districts');
+    if (window.lucide) lucide.createIcons();
+  </script>
+</body>
+</html>

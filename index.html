@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HFN Maps · Agriculture in India</title>
+  <meta name="description" content="Explore Indian agriculture, district crop patterns, yields, soil health, groundwater extraction, live mandi prices, and rural infrastructure across 760 districts." />
+  <meta name="theme-color" content="#2A9047" />
+  <link rel="icon" type="image/svg+xml" href="./assets/hfn-icon.svg" />
+  <link rel="stylesheet" href="./vendor/leaflet.css" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <h1 class="sr-only">HFN Maps — Agriculture in India</h1>
+
+  <!-- ========================================================================
+       TOP HEADER BAR (56px)
+       ======================================================================== -->
+  <header class="app-header" id="appHeader">
+    <button type="button" class="brand-btn" id="btnHome" title="HFN Maps — Reset view to India">
+      <img src="./assets/hfn-icon.svg" alt="HFN" class="brand-logo" />
+      <span class="brand-name">Maps</span>
+    </button>
+
+    <div class="search-wrap" id="searchWrap">
+      <div class="search-box">
+        <i data-lucide="search" class="search-icon"></i>
+        <input type="text" id="searchInput" autocomplete="off" spellcheck="false"
+               placeholder="Village, district, crop or PIN code" aria-label="Search village, district, crop or PIN code" />
+        <button type="button" class="search-clear" id="searchClear" title="Clear search" aria-label="Clear search">
+          <i data-lucide="x" style="width:14px;height:14px"></i>
+        </button>
+        <span class="search-kbd" id="searchKbd">/</span>
+      </div>
+      <div class="search-dropdown" id="searchDropdown" role="listbox"></div>
+    </div>
+
+    <nav class="header-nav" aria-label="Primary actions">
+      <button type="button" class="nav-btn" id="btnNavExplore" title="Explore districts">
+        <i data-lucide="list-filter"></i>
+        <span class="nav-label" data-i18n="explore">Explore</span>
+      </button>
+      <button type="button" class="nav-btn" id="btnNavCompare" title="Compare locations">
+        <i data-lucide="git-compare"></i>
+        <span class="nav-label" data-i18n="compare">Compare</span>
+      </button>
+      <button type="button" class="nav-btn" id="btnNavSaved" title="Saved places">
+        <i data-lucide="bookmark"></i>
+        <span class="nav-label" data-i18n="saved">Saved</span>
+        <span class="nav-badge" id="savedCountBadge" style="display:none">0</span>
+      </button>
+      <button type="button" class="nav-btn" id="btnNavData" title="Data sources">
+        <i data-lucide="database"></i>
+        <span class="nav-label" data-i18n="data">Data</span>
+      </button>
+      <button type="button" class="nav-btn icon-only" id="btnNavSettings" title="Map settings" aria-label="Map settings">
+        <i data-lucide="sliders-horizontal"></i>
+      </button>
+      <button type="button" class="credits-pill" id="btnCredits" title="Location report credits">
+        <i data-lucide="sparkles"></i>
+        <span id="creditsText">4 free</span>
+      </button>
+      <button type="button" class="share-btn" id="btnShare" title="Share map">
+        <i data-lucide="share-2"></i>
+        <span class="share-label" data-i18n="share">Share</span>
+      </button>
+    </nav>
+  </header>
+
+  <!-- ========================================================================
+       INTERACTIVE MODE BANNERS (Help improve / Measure)
+       ======================================================================== -->
+  <div class="mode-banner" id="modeBanner" role="status">
+    <span id="modeBannerText">Tap the map to suggest a correction · Earn 1 credit</span>
+    <div class="mb-toggle" id="measureToggle" style="display:none">
+      <button type="button" data-mmode="area" class="active">Area</button>
+      <button type="button" data-mmode="distance">Distance</button>
+    </div>
+    <span class="mb-stat" id="measureStat" style="display:none">0 pts</span>
+    <button type="button" class="mb-action" id="btnMeasureUndo" style="display:none">Undo</button>
+    <button type="button" class="mb-action" id="btnModeCancel">Cancel</button>
+  </div>
+
+  <!-- ========================================================================
+       MAP CONTAINER
+       ======================================================================== -->
+  <main class="map-shell">
+    <div id="map" aria-label="Interactive agricultural map of India"></div>
+  </main>
+
+  <!-- ========================================================================
+       LEFT FLOATING PANELS: MAP LAYERS & LEGEND
+       ======================================================================== -->
+  <aside class="left-panels" aria-label="Map controls">
+    <!-- Map Layers Card -->
+    <section class="float-card layers-card" id="layersCard">
+      <div class="card-header" id="layersHeader" role="button" tabindex="0" aria-expanded="true">
+        <div class="card-title">
+          <i data-lucide="layers"></i>
+          <span data-i18n="mapLayers">Map layers</span>
+        </div>
+        <i data-lucide="chevron-up" class="card-chevron"></i>
+      </div>
+      <div class="card-body layers-body scroll-y">
+        <div class="quick-actions-row">
+          <button type="button" class="qa-btn mint" id="btnOpenAnalysis">
+            <i data-lucide="bar-chart-3"></i>
+            <span data-i18n="analysis">Analysis</span>
+          </button>
+          <button type="button" class="qa-btn solid" id="btnOpenProcurement">
+            <i data-lucide="shopping-basket"></i>
+            <span data-i18n="procurement">Procurement</span>
+          </button>
+        </div>
+
+        <a href="./boundaries.html" class="boundaries-link" target="_self">
+          <i data-lucide="scan"></i>
+          <span>Field boundaries · Report my crop</span>
+          <i data-lucide="arrow-up-right"></i>
+        </a>
+
+        <div class="secondary-actions-row">
+          <button type="button" class="sec-btn" id="btnOpenCrops">
+            <i data-lucide="sprout"></i>
+            <span>Explore crops</span>
+          </button>
+          <button type="button" class="sec-btn" id="btnOpenGovEst">
+            <i data-lucide="map"></i>
+            <span>Gov estimates</span>
+          </button>
+        </div>
+
+        <div class="layer-list" id="layerList">
+          <!-- 1. Major crops -->
+          <div class="layer-item active" data-layer="crops">
+            <div class="layer-row" data-toggle-row="crops">
+              <span class="layer-icon" style="background:#FEF3C7;color:#B5771E"><i data-lucide="wheat"></i></span>
+              <span class="layer-label">Major crops</span>
+              <label class="switch">
+                <input type="checkbox" id="chkLayerCrops" checked />
+                <span class="switch-track"></span>
+              </label>
+            </div>
+            <div class="layer-sub">
+              <select class="ui-select" id="selMajorCrop" aria-label="Crop filter"></select>
+              <select class="ui-select" id="selMajorSeason" aria-label="Season filter">
+                <option value="All seasons">All seasons</option>
+                <option value="Kharif">Kharif</option>
+                <option value="Rabi">Rabi</option>
+                <option value="Summer (Zaid)">Summer (Zaid)</option>
+                <option value="Whole Year">Whole Year</option>
+                <option value="Winter">Winter</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- 2. Crop yield -->
+          <div class="layer-item" data-layer="yield">
+            <div class="layer-row" data-toggle-row="yield">
+              <span class="layer-icon" style="background:#E9F6ED;color:#2A9047"><i data-lucide="bar-chart-2"></i></span>
+              <span class="layer-label">Crop yield</span>
+              <label class="switch">
+                <input type="checkbox" id="chkLayerYield" />
+                <span class="switch-track"></span>
+              </label>
+            </div>
+            <div class="layer-sub">
+              <select class="ui-select" id="selYieldCrop" aria-label="Yield crop"></select>
+              <select class="ui-select" id="selYieldSeason" aria-label="Yield season">
+                <option value="All seasons">All seasons</option>
+                <option value="Kharif">Kharif</option>
+                <option value="Rabi">Rabi</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- 3. Soil types -->
+          <div class="layer-item" data-layer="soilTypes">
+            <div class="layer-row" data-toggle-row="soilTypes">
+              <span class="layer-icon" style="background:#F7E5DC;color:#A85132"><i data-lucide="layers-3"></i></span>
+              <span class="layer-label">Soil types</span>
+              <label class="switch">
+                <input type="checkbox" id="chkLayerSoilTypes" />
+                <span class="switch-track"></span>
+              </label>
+            </div>
+          </div>
+
+          <!-- 4. Soil health -->
+          <div class="layer-item" data-layer="soilHealth">
+            <div class="layer-row" data-toggle-row="soilHealth">
+              <span class="layer-icon" style="background:#EFEAFE;color:#6D48C5"><i data-lucide="flask-conical"></i></span>
+              <span class="layer-label">Soil health</span>
+              <label class="switch">
+                <input type="checkbox" id="chkLayerSoilHealth" />
+                <span class="switch-track"></span>
+              </label>
+            </div>
+            <div class="layer-sub single">
+              <select class="ui-select" id="selSoilProp" aria-label="Soil property">
+                <option value="ph">Topsoil pH (0–30 cm)</option>
+                <option value="oc">Organic carbon (%)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- 5. Water -->
+          <div class="layer-item" data-layer="water">
+            <div class="layer-row" data-toggle-row="water">
+              <span class="layer-icon" style="background:#E0F2FE;color:#0284C7"><i data-lucide="droplets"></i></span>
+              <span class="layer-label">Water</span>
+              <label class="switch">
+                <input type="checkbox" id="chkLayerWater" />
+                <span class="switch-track"></span>
+              </label>
+            </div>
+            <div class="layer-sub single">
+              <select class="ui-select" id="selWaterMeasure" aria-label="Water measure">
+                <option value="gw">Groundwater extraction (CGWB 2025)</option>
+                <option value="irrigation">Irrigation coverage (%)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- 6. Land & vegetation -->
+          <div class="layer-item" data-layer="eo">
+            <div class="layer-row" data-toggle-row="eo">
+              <span class="layer-icon" style="background:#DCFCE7;color:#15803D"><i data-lucide="leaf"></i></span>
+              <span class="layer-label">Land &amp; vegetation</span>
+              <label class="switch">
+                <input type="checkbox" id="chkLayerEo" />
+                <span class="switch-track"></span>
+              </label>
+            </div>
+            <div class="layer-sub single">
+              <select class="ui-select" id="selEoMeasure" aria-label="Earth observation layer">
+                <option value="cropland">Cropland · 2024</option>
+                <option value="ndvi">Vegetation index · NDVI</option>
+                <option value="smap">Soil moisture · SMAP</option>
+                <option value="water">Surface water &amp; wetlands</option>
+                <option value="imerg">Rainfall rate · IMERG</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- 7. Mandi prices -->
+          <div class="layer-item" data-layer="prices">
+            <div class="layer-row" data-toggle-row="prices">
+              <span class="layer-icon" style="background:#FFEDD5;color:#C2410C"><i data-lucide="indian-rupee"></i></span>
+              <span class="layer-label">Mandi prices</span>
+              <label class="switch">
+                <input type="checkbox" id="chkLayerPrices" />
+                <span class="switch-track"></span>
+              </label>
+            </div>
+            <div class="layer-sub">
+              <select class="ui-select" id="selPriceCommodity" aria-label="Price commodity"></select>
+              <select class="ui-select" id="selPriceAge" aria-label="Max quote age">
+                <option value="30">Up to 30 days</option>
+                <option value="7">Up to 7 days</option>
+                <option value="3">Up to 3 days</option>
+                <option value="1">Today / 1 day</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- 8. Mandis -->
+          <div class="layer-item" data-layer="mandis">
+            <div class="layer-row" data-toggle-row="mandis">
+              <span class="layer-icon" style="background:#FCE7DF;color:#C95B2B"><i data-lucide="store"></i></span>
+              <span class="layer-label">Mandis</span>
+              <label class="switch">
+                <input type="checkbox" id="chkLayerMandis" />
+                <span class="switch-track"></span>
+              </label>
+            </div>
+          </div>
+
+          <!-- 9. Infrastructure -->
+          <div class="layer-item" data-layer="infra">
+            <div class="layer-row" data-toggle-row="infra">
+              <span class="layer-icon" style="background:#E0E7FF;color:#4338CA"><i data-lucide="warehouse"></i></span>
+              <span class="layer-label">Infrastructure</span>
+              <label class="switch">
+                <input type="checkbox" id="chkLayerInfra" />
+                <span class="switch-track"></span>
+              </label>
+            </div>
+            <div class="layer-sub single">
+              <select class="ui-select" id="selFacilityType" aria-label="Facility type"></select>
+            </div>
+          </div>
+
+          <!-- 10. Weather -->
+          <div class="layer-item" data-layer="weather">
+            <div class="layer-row" data-toggle-row="weather">
+              <span class="layer-icon" style="background:#E0F2FE;color:#0369A1"><i data-lucide="cloud-sun"></i></span>
+              <span class="layer-label">Weather</span>
+              <label class="switch">
+                <input type="checkbox" id="chkLayerWeather" />
+                <span class="switch-track"></span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="opacity-section">
+          <div class="opacity-label-row">
+            <span>Layer opacity</span>
+            <span id="opacityVal">82%</span>
+          </div>
+          <input type="range" class="green-slider" id="opacitySlider" min="15" max="100" value="82" style="--fill: 79%" aria-label="Layer opacity" />
+        </div>
+      </div>
+    </section>
+
+    <!-- Legend & Timeline Card -->
+    <section class="float-card legend-card" id="legendCard">
+      <div class="card-header" id="legendHeader" role="button" tabindex="0" aria-expanded="true">
+        <div class="card-title">
+          <span id="legendTitleText">Legend · Dominant crop</span>
+        </div>
+        <i data-lucide="chevron-up" class="card-chevron"></i>
+      </div>
+      <div class="card-body legend-body">
+        <div id="legendContent"></div>
+
+        <div class="timeline-section" id="timelineSection">
+          <div class="year-select-row">
+            <i data-lucide="calendar"></i>
+            <select class="ui-select" id="yearSelect" aria-label="Crop reporting year"></select>
+          </div>
+          <div class="timeline-controls">
+            <button type="button" class="play-btn" id="btnPlayTimeline" title="Play timeline" aria-label="Play timeline">
+              <i data-lucide="play" id="playIcon"></i>
+            </button>
+            <span class="year-bound">1997</span>
+            <input type="range" class="green-slider" id="yearSlider" min="1997" max="2025" value="2024" style="--fill: 96%" aria-label="Reporting year slider" />
+            <span class="year-bound">2025</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </aside>
+
+  <!-- ========================================================================
+       RIGHT-SIDE FLOATING TOOLBAR
+       ======================================================================== -->
+  <div class="right-toolbar" aria-label="Map tools">
+    <div class="tool-group">
+      <button type="button" class="tool-btn accent" id="btnSuggestFix" title="Help improve the map (+1 credit)">
+        <i data-lucide="message-square-plus"></i>
+      </button>
+      <button type="button" class="tool-btn" id="btnFullscreen" title="Full screen">
+        <i data-lucide="maximize"></i>
+      </button>
+    </div>
+
+    <div class="tool-group">
+      <button type="button" class="tool-btn" id="btnMeasure" title="Measure area or distance">
+        <i data-lucide="ruler"></i>
+      </button>
+    </div>
+
+    <div class="tool-group">
+      <button type="button" class="tool-btn" id="btnZoomIn" title="Zoom in">
+        <i data-lucide="plus"></i>
+      </button>
+      <button type="button" class="tool-btn" id="btnZoomOut" title="Zoom out">
+        <i data-lucide="minus"></i>
+      </button>
+    </div>
+
+    <div class="tool-group">
+      <button type="button" class="tool-btn" id="btnFitIndia" title="Fit India">
+        <i data-lucide="scan"></i>
+      </button>
+      <button type="button" class="tool-btn" id="btnLocateMe" title="My location">
+        <i data-lucide="locate-fixed"></i>
+      </button>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       BOTTOM-RIGHT BASEMAP SWITCHER & ATTRIBUTION
+       ======================================================================== -->
+  <div class="bottom-right-dock">
+    <div class="recent-date-bar" id="recentDateBar">
+      <i data-lucide="satellite" style="width:14px;height:14px;color:#2A9047"></i>
+      <label for="recentDateInput">Imagery date</label>
+      <input type="date" id="recentDateInput" value="2026-12-28" max="2026-12-30" />
+    </div>
+
+    <div class="basemap-switcher" role="radiogroup" aria-label="Basemap style">
+      <button type="button" class="bm-option active" data-basemap="terrain" role="radio" aria-checked="true">
+        <div class="bm-thumb-wrap"><img src="./assets/thumb_terrain.jpg" alt="Terrain map" /></div>
+        <span class="bm-label">Terrain</span>
+      </button>
+      <button type="button" class="bm-option" data-basemap="recent" role="radio" aria-checked="false">
+        <div class="bm-thumb-wrap"><img src="./assets/thumb_recent.jpg" alt="Recent satellite map" /></div>
+        <span class="bm-label">Recent</span>
+      </button>
+      <button type="button" class="bm-option" data-basemap="satellite" role="radio" aria-checked="false">
+        <div class="bm-thumb-wrap"><img src="./assets/thumb_satellite.jpg" alt="Cloudless satellite map" /></div>
+        <span class="bm-label">Satellite</span>
+      </button>
+    </div>
+
+    <div class="attribution-bar">
+      <span id="attrText">© OpenStreetMap · Survey of India · Mapzen</span>
+      <button type="button" class="attr-info-btn" id="btnAttrInfo" title="Data sources & attribution" aria-label="Data sources">
+        <i data-lucide="info"></i>
+      </button>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       RIGHT-HAND LOCATION DETAILS DRAWER
+       ======================================================================== -->
+  <aside class="detail-drawer" id="detailDrawer" aria-label="Location details">
+    <div class="drawer-header">
+      <div>
+        <div class="drawer-kicker" id="drawerKicker">District report</div>
+        <h2 class="drawer-title" id="drawerTitle">Select a district</h2>
+        <div class="drawer-sub" id="drawerSub">—</div>
+      </div>
+      <div class="drawer-head-btns">
+        <button type="button" class="icon-circle-btn" id="btnDrawerSave" title="Save place">
+          <i data-lucide="bookmark"></i>
+        </button>
+        <button type="button" class="icon-circle-btn" id="btnDrawerClose" title="Close panel">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+    </div>
+
+    <div class="drawer-tabs" role="tablist">
+      <button type="button" class="drawer-tab active" data-dtab="overview">Overview</button>
+      <button type="button" class="drawer-tab" data-dtab="crops">Crops</button>
+      <button type="button" class="drawer-tab" data-dtab="soil">Soil &amp; water</button>
+      <button type="button" class="drawer-tab" data-dtab="mandis">Mandis</button>
+      <button type="button" class="drawer-tab" data-dtab="nearby">Nearby</button>
+    </div>
+
+    <div class="drawer-content scroll-y" id="drawerContent"></div>
+
+    <div class="drawer-footer">
+      <button type="button" class="df-btn" id="btnDrawerCompare">
+        <i data-lucide="git-compare"></i><span>Compare</span>
+      </button>
+      <button type="button" class="df-btn" id="btnDrawerCsv">
+        <i data-lucide="download"></i><span>CSV</span>
+      </button>
+      <button type="button" class="df-btn" id="btnDrawerPdf">
+        <i data-lucide="file-text"></i><span>Print PDF</span>
+      </button>
+      <button type="button" class="df-btn" id="btnDrawerCard">
+        <i data-lucide="image"></i><span>Card</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- ========================================================================
+       SHARED MODAL DIALOG
+       ======================================================================== -->
+  <div class="modal-backdrop" id="modalBackdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-dialog" id="modalDialog">
+      <div class="modal-header">
+        <h2 id="modalTitle">Modal</h2>
+        <button type="button" class="icon-circle-btn" id="btnModalClose" aria-label="Close dialog">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <div class="modal-body scroll-y" id="modalBody"></div>
+      <div class="modal-footer" id="modalFooter" style="display:none"></div>
+    </div>
+  </div>
+
+  <!-- Toast notifications -->
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <!-- Scripts -->
+  <script src="./vendor/leaflet.js"></script>
+  <script src="./vendor/lucide.min.js"></script>
+  <script src="./data/agri_data.js"></script>
+  <script src="./js/map.js"></script>
+  <script src="./js/ui.js"></script>
+  <script src="./js/modals.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
