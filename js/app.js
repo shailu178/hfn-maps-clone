@@ -362,18 +362,42 @@
   }
 
   function wireEvents() {
-    // Collapsible left cards (collapse Legend automatically on mobile)
+    // Collapsible left cards (collapse both into compact pills on mobile so the map stays unobstructed)
     [['layersHeader', 'layersCard'], ['legendHeader', 'legendCard']].forEach(([hid, cid]) => {
       const hdr = document.getElementById(hid);
       const card = document.getElementById(cid);
       hdr.addEventListener('click', () => {
         const collapsed = card.classList.toggle('collapsed');
         hdr.setAttribute('aria-expanded', String(!collapsed));
+        if (!collapsed && window.innerWidth <= 720) {
+          const otherCid = cid === 'layersCard' ? 'legendCard' : 'layersCard';
+          const otherHid = hid === 'layersHeader' ? 'legendHeader' : 'layersHeader';
+          document.getElementById(otherCid).classList.add('collapsed');
+          document.getElementById(otherHid).setAttribute('aria-expanded', 'false');
+        }
       });
     });
     if (window.innerWidth <= 720) {
+      document.getElementById('layersCard').classList.add('collapsed');
+      document.getElementById('layersHeader').setAttribute('aria-expanded', 'false');
       document.getElementById('legendCard').classList.add('collapsed');
       document.getElementById('legendHeader').setAttribute('aria-expanded', 'false');
+    }
+
+    // Touch swipe-down gesture to close bottom sheet drawer on mobile
+    const drawerHeaderEl = document.querySelector('.drawer-header');
+    let touchStartY = 0;
+    if (drawerHeaderEl) {
+      drawerHeaderEl.addEventListener('touchstart', (e) => {
+        if (window.innerWidth > 720 || !e.touches.length) return;
+        touchStartY = e.touches[0].clientY;
+      }, { passive: true });
+      drawerHeaderEl.addEventListener('touchend', (e) => {
+        if (window.innerWidth > 720 || !e.changedTouches.length) return;
+        if (e.changedTouches[0].clientY - touchStartY > 56) {
+          closeDrawer();
+        }
+      }, { passive: true });
     }
 
     // Header navigation

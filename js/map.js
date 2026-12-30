@@ -147,11 +147,12 @@
         center: [22.6, 80.2],
         zoom: 4.5,
         zoomSnap: 0.25,
-        minZoom: 4,
+        minZoom: 3.5,
         maxZoom: 15,
         zoomControl: false,
         attributionControl: false,
-        preferCanvas: true
+        preferCanvas: true,
+        tapTolerance: 20
       });
       this.map.createPane('weatherPane').style.zIndex = 680;
 
@@ -527,7 +528,11 @@
       if (window.innerWidth >= 900) {
         this.map.setView([22.2, 79.6], 4.5, { animate: !instant });
       } else {
-        this.map.fitBounds(INDIA_BOUNDS, { padding: [16, 16], animate: !instant });
+        this.map.fitBounds(INDIA_BOUNDS, {
+          paddingTopLeft: [14, 48],
+          paddingBottomRight: [14, 72],
+          animate: !instant
+        });
       }
     }
 

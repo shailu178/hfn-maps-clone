@@ -2,24 +2,24 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Field boundaries · HFN Maps</title>
   <meta name="theme-color" content="#2A9047" />
   <link rel="icon" type="image/svg+xml" href="./assets/hfn-icon.svg" />
   <link rel="stylesheet" href="./vendor/leaflet.css" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
-<body>
-  <header class="app-header">
+<body class="boundaries-page">
+  <header class="app-header boundaries-header">
     <a href="./index.html" class="brand-btn" style="text-decoration:none">
       <img src="./assets/hfn-icon.svg" alt="HFN" class="brand-logo" />
       <span class="brand-name">Field boundaries</span>
     </a>
-    <div style="font-size:13px;color:#64748B;font-weight:700;margin-left:4px">
+    <div class="boundaries-subtitle">
       Sentinel-2 10m candidate farm outlines · Oct–Dec 2025 / Jan–Mar 2026
     </div>
     <div class="header-nav">
-      <a href="./index.html" class="btn btn-mint" style="text-decoration:none">← Back to HFN Maps</a>
+      <a href="./index.html" class="btn btn-mint boundaries-back-btn" style="text-decoration:none">← Back</a>
     </div>
   </header>
 
@@ -27,15 +27,16 @@
     <div id="bmap" style="width:100%;height:100%"></div>
   </main>
 
-  <aside class="left-panels" style="width:316px">
-    <section class="float-card" style="max-height:100%">
-      <div class="card-header" style="cursor:default">
+  <aside class="left-panels boundaries-panel" id="bPanelWrap">
+    <section class="float-card" id="bPanelCard" style="max-height:100%">
+      <div class="card-header" id="bPanelHeader" role="button" tabindex="0" aria-expanded="true">
         <div class="card-title">
           <i data-lucide="scan"></i>
           <span>Explore &amp; report my crop</span>
         </div>
+        <i data-lucide="chevron-up" class="card-chevron"></i>
       </div>
-      <div class="layers-body scroll-y">
+      <div class="card-body layers-body scroll-y">
         <div class="field-group" style="margin-bottom:8px">
           <label for="bDistSel">Focus district</label>
           <select class="ui-select" id="bDistSel">
@@ -206,6 +207,17 @@
       selectedParcel = null;
       renderTab('districts');
     });
+
+    const bPanelCard = document.getElementById('bPanelCard');
+    const bPanelHeader = document.getElementById('bPanelHeader');
+    bPanelHeader.addEventListener('click', () => {
+      const collapsed = bPanelCard.classList.toggle('collapsed');
+      bPanelHeader.setAttribute('aria-expanded', String(!collapsed));
+    });
+    if (window.innerWidth <= 720) {
+      bPanelCard.classList.add('collapsed');
+      bPanelHeader.setAttribute('aria-expanded', 'false');
+    }
 
     renderTab('districts');
     if (window.lucide) lucide.createIcons();
